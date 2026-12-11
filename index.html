@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>RLC直列共振周波数測定</title>
+  <title>交流電流 - 周波数 特性グラフ</title>
   <style>
     body {
       font-family: 'Helvetica Neue', Arial, sans-serif;
@@ -32,8 +32,8 @@
       border-radius: 8px;
       margin-bottom: 15px;
     }
-    .input-group { margin: 5px 10px; }
-    .input-group label { font-weight: bold; margin-right: 5px; }
+    .input-group { margin: 5px 10px; font-weight: bold; }
+    .input-group label { margin-right: 4px; }
     .input-group input {
       width: 70px;
       padding: 4px 8px;
@@ -41,9 +41,9 @@
       border: 1px solid #ccc;
       border-radius: 4px;
       text-align: right;
+      margin-right: 4px;
     }
-    .calc-result { font-weight: bold; color: #d35400; margin: 5px 10px; }
-    .control-panel { margin-bottom: 10px; }
+    .control-panel { margin-bottom: 15px; }
     button {
       font-size: 1.1rem;
       padding: 10px 24px;
@@ -56,12 +56,6 @@
     .btn-start:hover { background: #219150; }
     .btn-stop { background: #e74c3c; color: white; }
     .btn-stop:hover { background: #c0392b; }
-    .status-display {
-      font-size: 1.1rem;
-      font-family: monospace;
-      margin-bottom: 10px;
-      height: 1.5em;
-    }
     canvas {
       background: #1e1e1e;
       border-radius: 8px;
@@ -74,7 +68,8 @@
       color: #666;
       margin-top: 10px;
       margin-bottom: 5px;
-      text-align: right;
+      text-align: left;
+      line-height: 1.5;
     }
     .mic-info {
       font-size: 0.95rem;
@@ -90,23 +85,20 @@
 <body>
 
 <div class="container">
-  <h2>RLC直列共振周波数測定</h2>
+  <h2>交流電流 - 周波数 特性グラフ</h2>
 
   <div class="input-panel">
     <div class="input-group">
-      <label for="valR">R [Ω]:</label>
-      <input type="number" id="valR" value="1" step="any">
+      <label for="valR">R :</label>
+      <input type="number" id="valR" value="1" step="any">Ω
     </div>
     <div class="input-group">
-      <label for="valL">L [mH]:</label>
-      <input type="number" id="valL" value="300" step="any">
+      <label for="valL">L :</label>
+      <input type="number" id="valL" value="300" step="any">mH
     </div>
     <div class="input-group">
-      <label for="valC">C [nF]:</label>
-      <input type="number" id="valC" value="47" step="any">
-    </div>
-    <div class="calc-result" id="calcResult">
-      ピーク理論値 ---- Hz
+      <label for="valC">C :</label>
+      <input type="number" id="valC" value="10" step="any">nF
     </div>
   </div>
 
@@ -114,15 +106,12 @@
     <button id="toggleBtn" class="btn-start">測定開始（1Hz→10000Hzスイープ）</button>
   </div>
 
-  <div class="status-display" id="statusDisplay">
-    現在出力周波数= ---- Hz
-  </div>
-
   <canvas id="chartCanvas"></canvas>
 
-  <!-- グラフ下部の補足注釈 -->
+  <!-- グラフ下部の補足注釈（左寄せ） -->
   <div class="note-info">
-    ※ノイズ対策のため、300Hz未満の値をピーク検索対象から除外する。
+    ※ノイズ対策のため、300Hz未満の値をピーク検索対象から除外する。<br>
+    ※スイープ音がスピーカーから出る場合は、使用スピーカーを「デバイス本体」から「USB-C - 3.5 mmヘッドフォンジャックアダプタ」に変更する。
   </div>
 
   <!-- 使用マイク表示 -->
@@ -133,9 +122,7 @@
 
 <script>
   const toggleBtn = document.getElementById('toggleBtn');
-  const statusDisplay = document.getElementById('statusDisplay');
   const micInfo = document.getElementById('micInfo');
-  const calcResult = document.getElementById('calcResult');
   const canvas = document.getElementById('chartCanvas');
   const ctx = canvas.getContext('2d');
 
@@ -161,8 +148,23 @@
   let plotData = [];
   let theoreticalFreq = null;
 
+  // --- localStorageからの値復元 ---
+  function loadSavedValues() {
+    const savedR = localStorage.getItem('rlc_valR');
+    const savedL = localStorage.getItem('rlc_valL');
+    const savedC = localStorage.getItem('rlc_valC');
+
+    if (savedR !== null) inputR.value = savedR;
+    if (savedL !== null) inputL.value = savedL;
+    if (savedC !== null) inputC.value = savedC;
+  }
+
+  // --- localStorageへの値保存と理論値更新 ---
   function updateTheoreticalFreq() {
-    const R = parseFloat(inputR.value);
+    localStorage.setItem('rlc_valR', inputR.value);
+    localStorage.setItem('rlc_valL', inputL.value);
+    localStorage.setItem('rlc_valC', inputC.value);
+
     const L_mH = parseFloat(inputL.value);
     const C_nF = parseFloat(inputC.value);
 
@@ -170,10 +172,8 @@
       const L = L_mH * 1e-3;
       const C = C_nF * 1e-9;
       theoreticalFreq = 1 / (2 * Math.PI * Math.sqrt(L * C));
-      calcResult.innerText = `ピーク理論値 ${theoreticalFreq.toFixed(1)} Hz`;
     } else {
       theoreticalFreq = null;
-      calcResult.innerText = `ピーク理論値 ---- Hz`;
     }
     drawChart();
   }
@@ -236,7 +236,6 @@
 
     // 3. 全取得データの描画（ノイズ対策組み込み）
     if (plotData.length > 0) {
-      // 300Hz以上の有効データから真の共振ピークと最大振幅（スケール）を算出
       const validDataForPeak = plotData.filter(d => d.freq >= 300);
       
       let peakPoint = validDataForPeak.length > 0 ? validDataForPeak[0] : plotData[0];
@@ -381,8 +380,6 @@
         const freq = sweepStartFreq + (sweepEndFreq - sweepStartFreq) * progress;
         osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
 
-        statusDisplay.innerText = `現在出力周波数= ${freq.toFixed(1)} Hz`;
-
         const inputData = e.inputBuffer.getChannelData(0);
         let sumSquares = 0;
         for (let i = 0; i < inputData.length; i++) {
@@ -420,7 +417,6 @@
 
     toggleBtn.innerText = "測定開始（1Hz→10000Hzスイープ）";
     toggleBtn.className = "btn-start";
-    statusDisplay.innerText = "現在出力周波数= ---- Hz";
   }
 
   toggleBtn.addEventListener('click', () => {
@@ -431,6 +427,8 @@
     }
   });
 
+  // 初期化処理：保存値の読み込みと理論値・グラフ描画
+  loadSavedValues();
   updateTheoreticalFreq();
 </script>
 
